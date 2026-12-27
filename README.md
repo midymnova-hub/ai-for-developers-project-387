@@ -61,8 +61,8 @@
 Нужен [mise](https://mise.jdx.dev) — версии Go 1.27.5, Node 26.13.0 и pnpm 12.30.1 зафиксированы в `mise.toml` и `mise.lock`.
 
 ```bash
-git clone https://github.com/midymnova-hub/ai-for-developers-project-386.git
-cd ai-for-developers-project-386
+git clone https://github.com/midymnova-hub/ai-for-developers-project-387.git
+cd ai-for-developers-project-387
 mise install
 mise run setup
 ```

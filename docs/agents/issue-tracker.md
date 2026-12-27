@@ -2,6 +2,13 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
+## Связанные репозитории
+
+- Трекер этого репозитория — `midymnova-hub/ai-for-developers-project-387`.
+- Исходная спецификация и принятые решения первого проекта — в `midymnova-hub/ai-for-developers-project-386`:
+  - спецификация: [docs/spec.md](https://github.com/midymnova-hub/ai-for-developers-project-386/blob/main/docs/spec.md), issue [#21](https://github.com/midymnova-hub/ai-for-developers-project-386/issues/21);
+  - решения: карта решений [#10](https://github.com/midymnova-hub/ai-for-developers-project-386/issues/10), [ADR 0001](https://github.com/midymnova-hub/ai-for-developers-project-386/blob/main/docs/adr/0001-home-page-architecture.md).
+
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
