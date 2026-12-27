@@ -1,0 +1,56 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// Fast file-based checks run on every commit and autofix staged files.
+local fast = new Mapping<String, Step> {
+  ["go-fmt"] = (Builtins.go_fmt) {
+    glob = List("backend/**/*.go")
+  }
+  ["go-vet"] = (Builtins.go_vet) {
+    glob = List("backend/**/*.go")
+  }
+  ["oxlint"] = (Builtins.ox_lint) {
+    dir = "frontend"
+    glob = List("**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs")
+    prefix = List("pnpm", "exec")
+  }
+  ["tsp-format"] {
+    glob = List("contract/**/*.tsp")
+    dir = "contract"
+    check = "pnpm exec tsp format --check ."
+    fix = "pnpm exec tsp format ."
+  }
+  ["mise"] = Builtins.mise
+}
+
+// Longer checks run pre-push, manually (mise run check/fix), and in CI.
+local all = (fast) {
+  ["jactionlint"] = Builtins.jactionlint
+  ["tests"] {
+    check = "mise run test"
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    steps = fast
+  }
+  ["commit-msg"] {
+    steps {
+      ["commitlint"] {
+        check = "commitlint --edit {{commit_msg_file}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps = all
+  }
+  ["check"] {
+    steps = all
+  }
+  ["fix"] {
+    fix = true
+    steps = all
+  }
+}

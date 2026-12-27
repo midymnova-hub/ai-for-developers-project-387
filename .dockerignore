@@ -1,0 +1,11 @@
+.git
+.github
+.mise
+.DS_Store
+**/.DS_Store
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+frontend/e2e
+docs

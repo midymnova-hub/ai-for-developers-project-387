@@ -1,0 +1,57 @@
+[settings]
+experimental = true
+
+[tools]
+go = "1.27.5"
+node = "26.13.0"
+pnpm = "12.30.1"
+hk = "2.19.0"
+pitchfork = "2.41.0"
+gh = "2.108.0"
+"npm:@commitlint/cli" = "latest"
+"npm:@commitlint/config-conventional" = "latest"
+jactionlint = "latest"
+
+[tasks.setup]
+description = "Install all project dependencies and git hooks"
+run = [
+  "cd backend && go mod download",
+  "cd frontend && pnpm install --frozen-lockfile",
+  "cd contract && pnpm install --frozen-lockfile",
+  "hk install --mise",
+]
+
+[tasks.check]
+description = "Run all checks: format, lint, tests and E2E"
+run = ["hk check --all", "mise run test-e2e"]
+
+[tasks.fix]
+description = "Apply hk fixes on all files"
+run = "hk fix --all"
+
+[tasks.test-backend]
+description = "Run backend vet and tests with race detector"
+run = "cd backend && go vet ./... && go test -race ./..."
+
+[tasks.test-frontend]
+description = "Run frontend tests, lint and build"
+run = "cd frontend && pnpm test && pnpm run lint && pnpm run build"
+
+[tasks.test-contract]
+description = "Regenerate contract artifacts and check for drift"
+run = [
+  "cd contract && pnpm run build && pnpm run sdk",
+  'test -z "$(git status --porcelain -- contract/tsp-output frontend/src/sdk)" || (git status --short -- contract/tsp-output frontend/src/sdk; echo "Contract artifacts are out of date; run mise run test-contract"; exit 1)',
+]
+
+[tasks.test-e2e]
+description = "Run Playwright end-to-end tests"
+run = "cd frontend && pnpm run test:e2e"
+
+[tasks.test]
+description = "Run all tests sequentially"
+run = [
+  "mise run test-backend",
+  "mise run test-contract",
+  "mise run test-frontend",
+]
