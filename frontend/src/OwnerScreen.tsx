@@ -185,7 +185,7 @@ function OwnerScreen() {
                 {meetingTypes.map((meetingType) => (
                   <li
                     key={meetingType.id}
-                    className="meeting-type-card rounded-lg border bg-muted/30 p-4"
+                    className="meeting-type-card rounded-lg border border-[#E2E8F0] bg-muted/30 p-4"
                   >
                     <h3 className="text-base font-semibold">{meetingType.title}</h3>
                     {meetingType.description !== '' && (
@@ -237,7 +237,7 @@ function OwnerScreen() {
                 {upcomingBookings.map((booking) => (
                   <li
                     key={booking.id}
-                    className="booking-card rounded-lg border bg-muted/30 p-4"
+                    className="booking-card rounded-lg border border-[#E2E8F0] bg-muted/30 p-4"
                   >
                     <h3 className="text-base font-semibold">{booking.meetingTypeName}</h3>
                     <p className="booking-time mt-1 font-mono text-sm tabular-nums text-muted-foreground">

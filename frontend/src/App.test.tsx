@@ -400,6 +400,24 @@ describe('Guest slot calendar', () => {
     return mock
   }
 
+  it('marks the selected slot with aria-pressed and updates it when another slot is chosen', async () => {
+    const user = userEvent.setup()
+    await openGuestSlots(user)
+
+    const firstSlot = screen.getByRole('button', { name: '10:00–10:30' })
+    const secondSlot = screen.getByRole('button', { name: '10:30–11:00' })
+    expect(firstSlot).toHaveAttribute('aria-pressed', 'false')
+    expect(secondSlot).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(firstSlot)
+    expect(firstSlot).toHaveAttribute('aria-pressed', 'true')
+    expect(secondSlot).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(secondSlot)
+    expect(firstSlot).toHaveAttribute('aria-pressed', 'false')
+    expect(secondSlot).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('books a free slot, shows confirmation and removes the slot from available ones', async () => {
     const user = userEvent.setup()
     const { bookings } = await openGuestSlots(user)
