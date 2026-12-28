@@ -1,0 +1,149 @@
+name: Morning Check
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: morning-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Full project check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      REPORT_DIR: reports/morning-check
+    steps:
+      - name: Init report
+        run: |
+          set -euo pipefail
+          mkdir -p "$REPORT_DIR"
+          echo "STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+
+      - name: Install frontend dependencies
+        run: |
+          set -o pipefail
+          cd frontend && pnpm install --frozen-lockfile 2>&1 | tee -a "$GITHUB_WORKSPACE/$REPORT_DIR/setup.log"
+
+      - name: Install contract dependencies
+        run: |
+          set -o pipefail
+          cd contract && pnpm install --frozen-lockfile 2>&1 | tee -a "$GITHUB_WORKSPACE/$REPORT_DIR/setup.log"
+
+      - name: Install Playwright browsers
+        run: |
+          set -o pipefail
+          cd frontend && pnpm exec playwright install --with-deps chromium 2>&1 | tee -a "$GITHUB_WORKSPACE/$REPORT_DIR/setup.log"
+
+      - name: Run full checks
+        id: check
+        run: |
+          set -o pipefail
+          status=0
+          mise run check 2>&1 | tee "$REPORT_DIR/check.log" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Collect reports
+        if: always()
+        run: |
+          set -euo pipefail
+          for dir in frontend/playwright-report frontend/test-results; do
+            if [ -d "$dir" ]; then
+              cp -R "$dir" "$REPORT_DIR/"
+            fi
+          done
+
+      - name: Build metadata and summary
+        if: always()
+        env:
+          CHECK_STATUS: ${{ steps.check.outputs.status }}
+        run: |
+          set -euo pipefail
+          FINISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          DURATION=$(( $(date +%s) - START_EPOCH ))
+          if [ "${CHECK_STATUS:-}" = "0" ]; then
+            STATUS=success
+          else
+            STATUS=failure
+          fi
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg workflow "$GITHUB_WORKFLOW" \
+            --arg event "$GITHUB_EVENT_NAME" \
+            --arg ref "$GITHUB_REF_NAME" \
+            --arg sha "$GITHUB_SHA" \
+            --arg run_url "$RUN_URL" \
+            --arg started_at "$STARTED_AT" \
+            --arg finished_at "$FINISHED_AT" \
+            --argjson duration_seconds "$DURATION" \
+            --arg status "$STATUS" \
+            '{repository: $repository, workflow: $workflow, event: $event, ref: $ref,
+              sha: $sha, run_url: $run_url, started_at: $started_at,
+              finished_at: $finished_at, duration_seconds: $duration_seconds,
+              status: $status}' > "$REPORT_DIR/metadata.json"
+
+          FAILED_TESTS=""
+          if [ -f "$REPORT_DIR/test-results/junit.xml" ]; then
+            FAILED_TESTS=$(python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path(os.environ["REPORT_DIR"]) / "test-results" / "junit.xml"
+          root = ET.parse(path).getroot()
+          for case in root.iter("testcase"):
+              if case.find("failure") is not None or case.find("error") is not None:
+                  classname = case.get("classname", "")
+                  name = case.get("name", "")
+                  print(f"- `{classname} › {name}`")
+          PY
+          ) || true
+          fi
+
+          {
+            echo "## Morning Check"
+            echo
+            echo "| Поле | Значение |"
+            echo "|---|---|"
+            echo "| Статус | \`$STATUS\` |"
+            echo "| Длительность | ${DURATION} с |"
+            echo "| Событие | \`$GITHUB_EVENT_NAME\` |"
+            echo "| Ветка | \`$GITHUB_REF_NAME\` |"
+            echo "| Коммит | \`${GITHUB_SHA:0:7}\` |"
+            echo "| Запуск | [run]($RUN_URL) |"
+            echo
+            echo "Артефакт: \`morning-check-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\` — \`setup.log\`, \`check.log\`, \`metadata.json\`, \`playwright-report/\`, \`test-results/\`."
+            if [ -n "$FAILED_TESTS" ]; then
+              echo
+              echo "### Упавшие тесты"
+              echo
+              echo "$FAILED_TESTS"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: morning-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/morning-check/
+          retention-days: 14
+          if-no-files-found: warn
