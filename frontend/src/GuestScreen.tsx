@@ -178,7 +178,7 @@ function GuestScreen() {
               )}
               {selectedSlot !== null && (
                 <section
-                  className="booking-panel flex flex-col gap-3 rounded-lg border bg-muted/30 p-4"
+                  className="booking-panel flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-muted/30 p-4"
                   aria-labelledby="booking-form-heading"
                 >
                   <h3 id="booking-form-heading" className="text-base font-semibold">

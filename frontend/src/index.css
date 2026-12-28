@@ -55,8 +55,9 @@
   }
 
   body {
-    @apply bg-muted/40 text-foreground antialiased;
+    @apply text-foreground antialiased;
     margin: 0;
+    background-color: #F6F7F9;
     font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   }
 

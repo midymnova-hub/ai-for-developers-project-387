@@ -282,7 +282,8 @@ describe('Owner upcoming bookings', () => {
     renderAppAt('/owner')
     expect(await screen.findByText('Пока нет предстоящих встреч')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('link', { name: 'Записаться' }))
+    await user.click(screen.getByRole('link', { name: 'Календарь звонков' }))
+    await user.click(screen.getByRole('link', { name: 'Записаться на звонок' }))
     await user.click(await screen.findByRole('button', { name: 'Звонок с клиентом' }))
     await user.click(await screen.findByRole('button', { name: '10:00–10:30' }))
     await user.type(screen.getByLabelText('Ваше имя'), 'Анна')
@@ -471,6 +472,24 @@ describe('Guest slot calendar', () => {
     expect(await screen.findByRole('button', { name: '10:30–11:00' })).toBeInTheDocument()
   })
 
+  it('marks the selected slot with aria-pressed', async () => {
+    const user = userEvent.setup()
+    await openGuestSlots(user)
+
+    const first = screen.getByRole('button', { name: '10:00–10:30' })
+    const second = screen.getByRole('button', { name: '10:30–11:00' })
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(first)
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(second)
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('lets the guest switch back to the owner screen', async () => {
     const user = userEvent.setup()
     installFetchMock()
@@ -478,7 +497,8 @@ describe('Guest slot calendar', () => {
     renderAppAt('/owner')
     await screen.findByText('Пока нет типов встреч')
 
-    await user.click(screen.getByRole('link', { name: 'Записаться' }))
+    await user.click(screen.getByRole('link', { name: 'Календарь звонков' }))
+    await user.click(screen.getByRole('link', { name: 'Записаться на звонок' }))
     expect(await screen.findByRole('heading', { name: 'Выберите тип встречи' })).toBeInTheDocument()
     expect(screen.getByText('Пока нет типов встреч')).toBeInTheDocument()
 
@@ -501,14 +521,25 @@ describe('Home page and routing', () => {
     expect(screen.queryByRole('heading', { name: 'Как это работает' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Условия записи' })).not.toBeInTheDocument()
 
+    const brand = screen.getByRole('link', { name: 'Календарь звонков' })
+    expect(brand).toHaveAttribute('href', '/')
+    expect(brand.querySelector('svg[data-icon="calendar"]')).toBeInTheDocument()
+    const ownerLink = screen.getByRole('link', { name: 'Для владельца' })
+    expect(ownerLink).toHaveAttribute('href', '/owner')
+    expect(ownerLink.querySelector('svg[data-icon="lock"]')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Записаться' })).not.toBeInTheDocument()
+
     const cta = screen.getByRole('link', { name: 'Записаться на звонок' })
     expect(cta).toHaveAttribute('href', '/book')
-    expect(screen.getByRole('link', { name: 'Записаться' })).toHaveAttribute('href', '/book')
-    expect(screen.getByRole('link', { name: 'Для владельца' })).toHaveAttribute('href', '/owner')
 
     expect(screen.getByRole('heading', { name: 'Возможности' })).toBeInTheDocument()
     const capabilities = screen.getByRole('list')
-    expect(within(capabilities).getAllByRole('listitem')).toHaveLength(3)
+    const capabilityItems = within(capabilities).getAllByRole('listitem')
+    expect(capabilityItems).toHaveLength(3)
+    for (const item of capabilityItems) {
+      expect(item.querySelector('svg')).toBeInTheDocument()
+      expect(item.querySelector('[data-slot="card"]')).toBeInTheDocument()
+    }
     expect(screen.getByRole('heading', { name: 'Без регистрации' })).toBeInTheDocument()
     expect(
       screen.getByText('Запишитесь на звонок, указав только имя и контакт.'),
@@ -584,5 +615,25 @@ describe('Home page and routing', () => {
 
     expect(window.location.pathname).toBe('/')
     expect(screen.getByRole('heading', { level: 1, name: 'Календарь звонков' })).toBeInTheDocument()
+  })
+
+  it('keeps the same header without a booking link on every route', () => {
+    installFetchMock()
+
+    for (const path of ['/', '/book', '/owner']) {
+      const view = renderAppAt(path)
+      expect(screen.queryByRole('link', { name: 'Записаться' })).not.toBeInTheDocument()
+      expect(
+        screen
+          .getByRole('link', { name: 'Календарь звонков' })
+          .querySelector('svg[data-icon="calendar"]'),
+      ).toBeInTheDocument()
+      expect(
+        screen
+          .getByRole('link', { name: 'Для владельца' })
+          .querySelector('svg[data-icon="lock"]'),
+      ).toBeInTheDocument()
+      view.unmount()
+    }
   })
 })

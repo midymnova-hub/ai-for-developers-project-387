@@ -4,12 +4,8 @@ import GuestScreen from './GuestScreen'
 import HomeScreen from './HomeScreen'
 import OwnerScreen from './OwnerScreen'
 import { Button } from './components/ui/button'
+import { CalendarIcon, LockIcon } from './icons'
 import { currentRoute, ROUTES, type Route } from './router'
-
-const NAV_ITEMS: Array<{ route: Exclude<Route, 'home'>; label: string }> = [
-  { route: 'book', label: 'Записаться' },
-  { route: 'owner', label: 'Для владельца' },
-]
 
 function App() {
   const [route, setRoute] = useState<Route>(currentRoute)
@@ -47,29 +43,23 @@ function App() {
       <header className="app-header flex flex-wrap items-center justify-between gap-3">
         <a
           href={ROUTES.home}
-          className="app-brand text-lg font-semibold tracking-tight"
+          className="app-brand flex items-center gap-2 text-lg font-semibold tracking-tight"
           onClick={navigate('home')}
         >
+          <CalendarIcon className="size-5" />
           Календарь звонков
         </a>
         <nav className="app-nav flex items-center gap-2" aria-label="Разделы">
-          {NAV_ITEMS.map(({ route: itemRoute, label }) => (
-            <Button
-              key={itemRoute}
-              asChild
-              variant={route === itemRoute ? 'default' : 'outline'}
-              size="sm"
-              className="app-nav-link"
+          <Button asChild variant="ghost" size="sm" className="app-nav-link">
+            <a
+              href={ROUTES.owner}
+              aria-current={route === 'owner' ? 'page' : undefined}
+              onClick={navigate('owner')}
             >
-              <a
-                href={ROUTES[itemRoute]}
-                aria-current={route === itemRoute ? 'page' : undefined}
-                onClick={navigate(itemRoute)}
-              >
-                {label}
-              </a>
-            </Button>
-          ))}
+              <LockIcon />
+              Для владельца
+            </a>
+          </Button>
         </nav>
       </header>
 

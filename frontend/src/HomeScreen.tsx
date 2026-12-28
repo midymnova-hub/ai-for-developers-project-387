@@ -1,20 +1,24 @@
 import type { MouseEvent } from 'react'
 import { Button } from './components/ui/button'
 import { Card, CardContent, CardHeader } from './components/ui/card'
+import { CalendarDaysIcon, ClockIcon, UserCheckIcon } from './icons'
 import { ROUTES } from './router'
 
 const CAPABILITIES = [
   {
     title: 'Без регистрации',
     description: 'Запишитесь на звонок, указав только имя и контакт.',
+    icon: UserCheckIcon,
   },
   {
     title: 'Выбор типа встречи',
     description: 'Выберите подходящий тип встречи и удобную длительность звонка.',
+    icon: ClockIcon,
   },
   {
     title: 'Календарь на 14 дней',
     description: 'Свободные слоты в рабочие часы 09:00–18:00 (МСК) с шагом 30 минут.',
+    icon: CalendarDaysIcon,
   },
 ]
 
@@ -34,27 +38,25 @@ function HomeScreen({ onStartBooking }: HomeScreenProps) {
         </p>
       </section>
 
-      <section aria-labelledby="capabilities-heading" className="home-capabilities">
-        <Card className="capabilities-card">
-          <CardHeader>
-            <h2 id="capabilities-heading" className="text-xl font-semibold">
-              Возможности
-            </h2>
-          </CardHeader>
-          <CardContent>
-            <ul className="capabilities-list grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-              {CAPABILITIES.map((capability) => (
-                <li
-                  key={capability.title}
-                  className="capability-item flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:px-4 sm:py-0 sm:first:pl-0 sm:last:pr-0"
-                >
-                  <h3 className="text-base font-semibold">{capability.title}</h3>
-                  <p className="text-sm text-muted-foreground">{capability.description}</p>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+      <section aria-labelledby="capabilities-heading" className="home-capabilities flex flex-col gap-4">
+        <h2 id="capabilities-heading" className="text-xl font-semibold">
+          Возможности
+        </h2>
+        <ul className="capabilities-list grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {CAPABILITIES.map(({ title, description, icon: Icon }) => (
+            <li key={title} className="capability-item">
+              <Card className="capability-card h-full border-[#E2E8F0]">
+                <CardHeader className="gap-2">
+                  <Icon className="size-5" />
+                  <h3 className="text-base font-semibold">{title}</h3>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">{description}</p>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <div className="flex">
