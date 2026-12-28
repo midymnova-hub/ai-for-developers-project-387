@@ -279,7 +279,13 @@ jobs:
             fi
             echo "failed=true" >> "$GITHUB_OUTPUT"
             if [ ! -s "$AGENT_DIR/output.md" ]; then
-              printf 'Обработка отчёта агентом завершилась с ошибкой.\n\n```\n%s\n```\n' "$ERROR_TEXT" > "$AGENT_DIR/output.md"
+              {
+                echo "Обработка отчёта агентом завершилась с ошибкой."
+                echo
+                echo '```'
+                echo "$ERROR_TEXT"
+                echo '```'
+              } > "$AGENT_DIR/output.md"
             fi
           else
             jq -r 'select(.type == "text") | .part.text' "$WORK_DIR/opencode.jsonl" > "$WORK_DIR/response.md"
