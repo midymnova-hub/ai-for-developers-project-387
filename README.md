@@ -144,6 +144,16 @@ railway mcp install --agent opencode
 
 Проверка: `railway whoami` и `opencode mcp list` — сервер `railway` должен быть подключён.
 
+## Работа агента в GitHub (OpenCode)
+
+В репозитории подключён workflow `.github/workflows/opencode.yml`: агент OpenCode запускается из комментария к issue или PR.
+
+- **Запуск:** комментарий `/oc <запрос>` или `/opencode <запрос>` от владельца, участника или коллаборатора репозитория (боты игнорируются).
+- **Что делает:** ставит OpenCode CLI, выполняет `opencode run` с моделью из переменной `OPENCODE_MODEL` (по умолчанию `opencode/deepseek-v4.1-flash-free`).
+- **Результат:** ответ агента публикуется комментарием к issue; если файлы изменены, создаётся ветка `opencode/issue-<номер>-<run_id>` и PR в `main`.
+- **Секреты и права:** нужен секрет `OPENCODE_API_KEY` (ключ из [opencode.ai/console](https://opencode.ai/console), пространство Hexlet Students) и включённая настройка **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
+- **Ограничения:** тайм-аут 30 минут, запуски по одному issue выполняются последовательно (`concurrency`), права job — `contents: write`, `issues: write`, `pull-requests: write`.
+
 ## Ограничение хранения данных
 
 Типы встреч и записи хранятся только в памяти процесса (in-memory), без базы данных:
