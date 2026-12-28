@@ -166,6 +166,16 @@ Workflow `.github/workflows/opencode-triage.yml` автоматически ра
 - **Ограничения:** код не изменяется, коммиты, ветки и PR не создаются, метки и статус issue workflow не меняет. Изменения рабочей копии, если агент их всё же сделал, отклоняются. Тайм-аут 30 минут, запуски по одному issue выполняются последовательно (`concurrency`).
 - **Секреты и права:** нужен секрет `OPENCODE_API_KEY`; права job — `contents: read`, `issues: write`.
 
+### Авторевью pull request
+
+Workflow `.github/workflows/opencode-review.yml` независимо от комментариев запускает ревью изменений в pull request.
+
+- **Запуск:** событие `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`) только для не-draft PR из этого репозитория.
+- **Критерии:** агент читает `REVIEW.md` и проверяет соответствие задаче, спецификации и ADR, корректность и регрессии, контракт API/SDK, тесты, безопасность, Conventional Commits и заполненность шаблона PR.
+- **Что делает:** смотрит diff PR (`gh pr diff`), изучает кодовую базу и публикует структурированное ревью комментарием к PR с AI-дисклеймером; код не меняет (изменения рабочей копии отклоняются).
+- **Права и лимиты:** job — `contents: read`, `pull-requests: read`, `issues: write`; тайм-аут 30 минут; `concurrency` на номер PR с `cancel-in-progress: true` — новый коммит отменяет устаревшее ревью.
+- **Секреты:** нужен `OPENCODE_API_KEY`; модель задаётся `OPENCODE_MODEL` (по умолчанию `opencode/deepseek-v4.1-flash-free`).
+
 ## Ограничение хранения данных
 
 Типы встреч и записи хранятся только в памяти процесса (in-memory), без базы данных:
