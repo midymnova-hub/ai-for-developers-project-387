@@ -26,13 +26,14 @@ jobs:
     env:
       ISSUE_NUMBER: ${{ github.event.issue.number }}
       COMMENT_BODY: ${{ github.event.comment.body }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       OPENCODE_MODEL: "${{ vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          token: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
       - name: Install OpenCode CLI
@@ -77,11 +78,21 @@ jobs:
           mkdir -p "$WORK_DIR"
           if [ -z "${OPENCODE_API_KEY:-}" ]; then unset OPENCODE_API_KEY; fi
           if ! opencode run --format json --model "$OPENCODE_MODEL" --auto "$(cat "$WORK_DIR/prompt.md")" > "$WORK_DIR/opencode.jsonl" 2> "$WORK_DIR/opencode.err"; then
+            ERROR_TEXT=""
+            if [ -s "$WORK_DIR/opencode.jsonl" ]; then
+              ERROR_TEXT=$(jq -r 'select(.type == "error") | (.error.message // .error.data.message // (.error | tostring))' "$WORK_DIR/opencode.jsonl" 2>/dev/null | tail -n 10 || true)
+            fi
+            if [ -z "$ERROR_TEXT" ] && [ -s "$WORK_DIR/opencode.err" ]; then
+              ERROR_TEXT=$(tail -n 50 "$WORK_DIR/opencode.err")
+            fi
+            if [ -z "$ERROR_TEXT" ]; then
+              ERROR_TEXT="Подробности в логе job."
+            fi
             {
               echo "OpenCode завершился с ошибкой."
               echo
               echo '```'
-              tail -n 50 "$WORK_DIR/opencode.err"
+              echo "$ERROR_TEXT"
               echo '```'
             } > "$WORK_DIR/response.md"
             echo "failed=true" >> "$GITHUB_OUTPUT"
@@ -92,6 +103,8 @@ jobs:
             fi
           fi
           head -c 60000 "$WORK_DIR/response.md" > "$WORK_DIR/response-truncated.md" && mv "$WORK_DIR/response-truncated.md" "$WORK_DIR/response.md"
+          echo "== OpenCode response/error =="
+          cat "$WORK_DIR/response.md"
 
       - name: Commit changes and open PR
         id: pr
