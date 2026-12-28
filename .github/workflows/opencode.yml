@@ -16,7 +16,7 @@ jobs:
     if: |
       github.event.comment.user.type != 'Bot' &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
+      (startsWith(github.event.comment.body, '/oc') || startsWith(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -56,7 +56,7 @@ jobs:
           python3 - <<'PY'
           import os, re
           body = os.environ["COMMENT_BODY"]
-          prompt = re.sub(r"/(?:opencode|oc)\b", "", body, count=1).strip()
+          prompt = re.sub(r"^\s*/(?:opencode|oc)\b", "", body, count=1).strip()
           if not prompt:
               prompt = "Посмотри контекст issue и предложи следующие шаги."
           path = os.path.join(os.environ["WORK_DIR"], "prompt.md")
