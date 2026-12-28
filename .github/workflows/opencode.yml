@@ -49,13 +49,17 @@ jobs:
 
       - name: Build prompt
         run: |
+          WORK_DIR="$RUNNER_TEMP/opencode"
+          mkdir -p "$WORK_DIR"
+          export WORK_DIR
           python3 - <<'PY'
           import os, re
           body = os.environ["COMMENT_BODY"]
           prompt = re.sub(r"/(?:opencode|oc)\b", "", body, count=1).strip()
           if not prompt:
               prompt = "Посмотри контекст issue и предложи следующие шаги."
-          with open("opencode-prompt.md", "w", encoding="utf-8") as f:
+          path = os.path.join(os.environ["WORK_DIR"], "prompt.md")
+          with open(path, "w", encoding="utf-8") as f:
               f.write(
                   f"Ты — OpenCode, отвечаешь на комментарий в issue #{os.environ['ISSUE_NUMBER']} "
                   f"репозитория {os.environ['GITHUB_REPOSITORY']}.\n"
@@ -69,29 +73,33 @@ jobs:
         id: opencode
         run: |
           set -o pipefail
+          WORK_DIR="$RUNNER_TEMP/opencode"
+          mkdir -p "$WORK_DIR"
           if [ -z "${OPENCODE_API_KEY:-}" ]; then unset OPENCODE_API_KEY; fi
-          if ! opencode run --format json --model "$OPENCODE_MODEL" --auto "$(cat opencode-prompt.md)" > opencode.jsonl 2> opencode.err; then
+          if ! opencode run --format json --model "$OPENCODE_MODEL" --auto "$(cat "$WORK_DIR/prompt.md")" > "$WORK_DIR/opencode.jsonl" 2> "$WORK_DIR/opencode.err"; then
             {
               echo "OpenCode завершился с ошибкой."
               echo
               echo '```'
-              tail -n 50 opencode.err
+              tail -n 50 "$WORK_DIR/opencode.err"
               echo '```'
-            } > response.md
+            } > "$WORK_DIR/response.md"
             echo "failed=true" >> "$GITHUB_OUTPUT"
           else
-            jq -r 'select(.type == "text") | .part.text' opencode.jsonl > response.md
-            if [ ! -s response.md ]; then
-              echo "OpenCode не вернул текстовый ответ — смотрите лог job." > response.md
+            jq -r 'select(.type == "text") | .part.text' "$WORK_DIR/opencode.jsonl" > "$WORK_DIR/response.md"
+            if [ ! -s "$WORK_DIR/response.md" ]; then
+              echo "OpenCode не вернул текстовый ответ — смотрите лог job." > "$WORK_DIR/response.md"
             fi
           fi
-          head -c 60000 response.md > response-truncated.md && mv response-truncated.md response.md
+          head -c 60000 "$WORK_DIR/response.md" > "$WORK_DIR/response-truncated.md" && mv "$WORK_DIR/response-truncated.md" "$WORK_DIR/response.md"
 
       - name: Commit changes and open PR
+        id: pr
         if: steps.opencode.outputs.failed != 'true'
         run: |
+          echo "PR_URL=" >> "$GITHUB_ENV"
+          echo "OPENCODE_BRANCH=" >> "$GITHUB_ENV"
           if [ -z "$(git status --porcelain)" ]; then
-            echo "PR_URL=" >> "$GITHUB_ENV"
             exit 0
           fi
           BRANCH="opencode/issue-${ISSUE_NUMBER}-${GITHUB_RUN_ID}"
@@ -99,20 +107,29 @@ jobs:
           git add -A
           git commit -m "chore: apply opencode changes for issue #${ISSUE_NUMBER}"
           git push origin "$BRANCH"
-          PR_URL=$(gh pr create --base main --head "$BRANCH" --title "opencode: issue #${ISSUE_NUMBER}" --body "Изменения от OpenCode по комментарию в #${ISSUE_NUMBER}.")
-          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+          echo "OPENCODE_BRANCH=$BRANCH" >> "$GITHUB_ENV"
+          if PR_URL=$(gh pr create --base main --head "$BRANCH" --title "opencode: issue #${ISSUE_NUMBER}" --body "Изменения от OpenCode по комментарию в #${ISSUE_NUMBER}."); then
+            echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+          else
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Comment on issue
         if: always()
         run: |
+          WORK_DIR="$RUNNER_TEMP/opencode"
+          mkdir -p "$WORK_DIR"
+          RESPONSE="$WORK_DIR/response.md"
+          if [ ! -s "$RESPONSE" ]; then
+            echo "Workflow завершился без ответа OpenCode — смотрите лог job." > "$RESPONSE"
+          fi
           if [ -n "${PR_URL:-}" ]; then
-            printf '\n\nИзменения: %s\n' "$PR_URL" >> response.md
+            printf '\n\nИзменения: %s\n' "$PR_URL" >> "$RESPONSE"
+          elif [ -n "${OPENCODE_BRANCH:-}" ]; then
+            printf '\n\nВетка с изменениями: %s/tree/%s (PR не создан — проверьте право Actions создавать pull requests)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$OPENCODE_BRANCH" >> "$RESPONSE"
           fi
-          if [ ! -s response.md ]; then
-            echo "Workflow завершился без ответа OpenCode — смотрите лог job." > response.md
-          fi
-          gh issue comment "$ISSUE_NUMBER" --body-file response.md
+          gh issue comment "$ISSUE_NUMBER" --body-file "$RESPONSE"
 
-      - name: Fail if OpenCode failed
-        if: steps.opencode.outputs.failed == 'true'
+      - name: Fail if OpenCode or PR creation failed
+        if: always() && (steps.opencode.outputs.failed == 'true' || steps.pr.outputs.failed == 'true')
         run: exit 1
