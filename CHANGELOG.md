@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/midymnova-hub/ai-for-developers-project-387/compare/v1.0.0...v1.1.0) (2026-12-28)
+
+
+### Features
+
+* **frontend:** apply unified palette and accent states ([#3](https://github.com/midymnova-hub/ai-for-developers-project-387/issues/3)) ([f6602b0](https://github.com/midymnova-hub/ai-for-developers-project-387/commit/f6602b065948ed19dd9cf7921684385a2594016a))
+
 ## 1.0.0 (2026-12-27)
 
 
