@@ -39,7 +39,11 @@ export async function createMeetingTypeAsOwner(page: Page, input: MeetingTypeInp
 }
 
 export async function openGuestMeetingType(page: Page, title: string) {
-  await page.getByRole('link', { name: 'Записаться', exact: true }).click()
+  if (new URL(page.url()).pathname !== '/') {
+    await page.getByRole('link', { name: 'Календарь звонков' }).click()
+    await expect(page).toHaveURL(/\/$/)
+  }
+  await page.getByRole('link', { name: 'Записаться на звонок' }).click()
   await expect(page).toHaveURL(/\/book$/)
   await expect(page.getByRole('heading', { name: 'Выберите тип встречи' })).toBeVisible()
   await page.getByRole('button', { name: title }).click()

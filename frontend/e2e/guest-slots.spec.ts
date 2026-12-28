@@ -34,6 +34,25 @@ test('guest selects a meeting type and sees the full 14-day slot calendar', asyn
   await expect(days.first()).toBeVisible()
 })
 
+test('selected slot has an accessible state and accent color', async ({ page, request }) => {
+  const suffix = uniqueSuffix()
+  const title = `Акцент слота ${suffix}`
+  await createMeetingTypeViaApi(request, {
+    title,
+    description: 'Проверка активного слота',
+    durationMinutes: 17,
+  })
+
+  await page.goto('/')
+  await openGuestMeetingType(page, title)
+
+  const slot = page.locator('.slot-option').first()
+  await expect(slot).toHaveAttribute('aria-pressed', 'false')
+  await slot.click()
+  await expect(slot).toHaveAttribute('aria-pressed', 'true')
+  await expect(slot).toHaveCSS('background-color', 'rgb(37, 99, 235)')
+})
+
 test('slots API returns 404 for an unknown meeting type', async ({ request }) => {
   const response = await request.get(`${backendUrl}/api/meeting-types/missing/slots`)
   expect(response.status()).toBe(404)
