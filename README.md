@@ -154,6 +154,16 @@ railway mcp install --agent opencode
 - **Секреты и права:** нужен секрет `OPENCODE_API_KEY` (ключ из [opencode.ai/console](https://opencode.ai/console), пространство Hexlet Students) и включённая настройка **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
 - **Ограничения:** тайм-аут 30 минут, запуски по одному issue выполняются последовательно (`concurrency`), права job — `contents: write`, `issues: write`, `pull-requests: write`.
 
+### Автотриаж новых обращений
+
+Workflow `.github/workflows/opencode-triage.yml` автоматически разбирает новые issue по скиллу `triage` из `.agents/skills/triage/`.
+
+- **Запуск:** событие `issues: [opened]`, только для issue не от бота, созданных пользователем с ролью `OWNER`, `MEMBER` или `COLLABORATOR`.
+- **Фильтры:** issue с метками `ready-for-agent`, `ready-for-human`, `needs-triage`, `needs-info` или `wontfix` пропускаются.
+- **Что делает:** агент изучает issue и кодовую базу, рекомендует категорию и состояние, перечисляет следующие шаги; итоговый разбор публикуется комментарием к issue с дисклеймером AI-триажа.
+- **Ограничения:** код не изменяется, коммиты, ветки и PR не создаются, метки и статус issue workflow не меняет. Тайм-аут 30 минут, запуски по одному issue выполняются последовательно (`concurrency`).
+- **Секреты и права:** нужен секрет `OPENCODE_API_KEY`; права job — `contents: read`, `issues: write`.
+
 ## Ограничение хранения данных
 
 Типы встреч и записи хранятся только в памяти процесса (in-memory), без базы данных:
