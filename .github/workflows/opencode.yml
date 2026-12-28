@@ -31,17 +31,27 @@ jobs:
       COMMENT_BODY: ${{ github.event.comment.body }}
       COMMENT_ID: ${{ github.event.comment.id }}
       IS_REVIEW_COMMENT: ${{ github.event_name == 'pull_request_review_comment' }}
+      IS_PR: ${{ github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request != null }}
       REVIEW_FILE: ${{ github.event.comment.path }}
       REVIEW_LINE: ${{ github.event.comment.line || github.event.comment.original_line }}
       GH_TOKEN: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       OPENCODE_MODEL: "${{ vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}"
     steps:
+      - name: Resolve pull request branch
+        id: pr_branch
+        if: env.IS_PR == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          REF=$(gh pr view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ steps.pr_branch.outputs.ref }}
           fetch-depth: 0
 
       - name: Install OpenCode CLI
@@ -80,7 +90,8 @@ jobs:
                   f"репозитория {os.environ['GITHUB_REPOSITORY']}.\n"
                   f"{review_context}"
                   "Внеси нужные изменения в рабочей копии, но не коммить, не пушь и не создавай PR — "
-                  "это сделает workflow. В ответе кратко опиши, что сделано.\n\n"
+                  "это сделает workflow (для комментария в PR изменения попадут в ветку этого PR). "
+                  "В ответе кратко опиши, что сделано.\n\n"
                   f"Запрос:\n{prompt}\n"
               )
           PY
@@ -124,10 +135,21 @@ jobs:
       - name: Commit changes and open PR
         id: pr
         if: steps.opencode.outputs.failed != 'true'
+        env:
+          PR_BRANCH: ${{ steps.pr_branch.outputs.ref }}
         run: |
           echo "PR_URL=" >> "$GITHUB_ENV"
           echo "OPENCODE_BRANCH=" >> "$GITHUB_ENV"
           if [ -z "$(git status --porcelain)" ]; then
+            exit 0
+          fi
+          if [ "${IS_PR:-false}" = "true" ]; then
+            BRANCH="${PR_BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
+            git add -A
+            git commit -m "chore: apply opencode changes for issue #${ISSUE_NUMBER}"
+            git push origin "HEAD:${BRANCH}"
+            echo "OPENCODE_BRANCH=$BRANCH" >> "$GITHUB_ENV"
+            echo "PR_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/${ISSUE_NUMBER}" >> "$GITHUB_ENV"
             exit 0
           fi
           BRANCH="opencode/issue-${ISSUE_NUMBER}-${GITHUB_RUN_ID}"
