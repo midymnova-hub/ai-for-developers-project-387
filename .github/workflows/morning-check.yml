@@ -22,6 +22,11 @@ jobs:
       REPORT_DIR: reports/morning-check
       APP_URL: ${{ vars.APP_URL }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Init report
         run: |
           set -euo pipefail
@@ -42,11 +47,6 @@ jobs:
               curl -sS --max-time 15 -w "\nHTTP %{http_code} in %{time_total}s\n" "$url" || echo "curl failed"
             fi
           } 2>&1 | tee "$REPORT_DIR/app-health.log"
-
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
 
       - name: Setup mise
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
