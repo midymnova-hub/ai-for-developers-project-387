@@ -189,6 +189,12 @@ Workflow `.github/workflows/morning-check.yml` ежедневно проверя
 - **Права и лимиты:** job `check` — `contents: read`; job `report` — `contents: read`, `issues: write`; `GH_TOKEN` — `OPENCODE_PAT || GITHUB_TOKEN`; тайм-ауты 15 и 20 минут; `concurrency` `morning-check-${{ github.ref }}` с `cancel-in-progress: false`. Нужны секрет `OPENCODE_API_KEY` и repo variable `APP_URL`.
 - **Первый успешный прогон:** [run 52301766595](https://github.com/midymnova-hub/ai-for-developers-project-387/actions/runs/52301766595). Результаты хранятся в разделе **Artifacts** на странице запуска (**Actions → Morning Check → нужный run**): отчёт — артефакт `morning-check-52301766595-1` (`metadata.json`, `check.log`, `setup.log`, `app-health.log`, `playwright-report/`, `test-results/`), вывод агента — артефакт `morning-agent-52301766595-1` (`output.md`).
 
+### Выводы о работе GitHub-агента
+
+- **Что дало эффект:** разделение на job'ы `check` и `report` — отчёт собирается в артефактах и Job Summary, а агент работает с готовым отчётом и не может незаметно изменить код. На ручном запуске [52301766595](https://github.com/midymnova-hub/ai-for-developers-project-387/actions/runs/52301766595) агент подтвердил зелёный статус, не нашёл новых дефектов и не создал дубликатов.
+- **Что потребовало уточнений:** назначение workflow (нужна была не авторевью PR, а полная проверка проекта); состав собираемых данных и срок хранения; cron, тайм-аут, права и ограничение параллельных запусков; адрес приложения для `APP_URL`; правило работы с issues — искать открытые и закрытые задачи и заводить issue только по новой находке; выбор токена (`OPENCODE_PAT`, чтобы созданная агентом issue запускала автотриаж).
+- **Что изменили в настройках и постановке:** добавили repo variable `APP_URL`; настроили `morning-check.yml` (расписание и ручной запуск, сбор артефактов, Job Summary, job агента с правами `issues: write` и инструкцией сохранять вывод и создавать только новые issues); в `playwright.config.ts` включили CI-репортёры HTML/JUnit и `trace: retain-on-failure`; описание workflow и результаты добавили в README.
+
 ## Ограничение хранения данных
 
 Типы встреч и записи хранятся только в памяти процесса (in-memory), без базы данных:
