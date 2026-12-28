@@ -150,7 +150,8 @@ railway mcp install --agent opencode
 
 - **Запуск:** комментарий, начинающийся с `/oc <запрос>` или `/opencode <запрос>`, от владельца, участника или коллаборатора репозитория (боты игнорируются).
 - **Что делает:** ставит OpenCode CLI, выполняет `opencode run` с моделью из переменной `OPENCODE_MODEL` (по умолчанию `opencode/deepseek-v4.1-flash-free`).
-- **Результат:** ответ агента публикуется комментарием к issue; если файлы изменены, создаётся ветка `opencode/issue-<номер>-<run_id>` и PR в `main`.
+- **Комментарии к строкам diff:** workflow также слушает `pull_request_review_comment`; ответ публикуется в тот же thread, агент получает путь к файлу и номер строки.
+- **Результат:** ответ агента публикуется комментарием к issue/PR; если файлы изменены, создаётся ветка `opencode/issue-<номер>-<run_id>` и PR в `main`.
 - **Секреты и права:** нужен секрет `OPENCODE_API_KEY` (ключ из [opencode.ai/console](https://opencode.ai/console), пространство Hexlet Students) и включённая настройка **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
 - **Изменение workflow-файлов:** если агент меняет `.github/workflows/*`, нужен fine-grained PAT в секрете `OPENCODE_PAT` с правом `Workflows: Read and write` (и `Contents`, `Pull requests`, `Issues: Read and write`). Без него используется `GITHUB_TOKEN`, и push workflow-файлов будет отклонён.
 - **Ошибки:** при сбое `opencode run` текст ошибки из JSON-лога публикуется комментарием к issue и печатается в логе job.

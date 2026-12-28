@@ -4,11 +4,14 @@ on:
   # jactionlint ignore=dangerous-triggers
   issue_comment:
     types: [created]
+  # jactionlint ignore=dangerous-triggers
+  pull_request_review_comment:
+    types: [created]
 
 permissions: {}
 
 concurrency:
-  group: opencode-${{ github.event.issue.number }}
+  group: opencode-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
@@ -24,8 +27,12 @@ jobs:
       issues: write
       pull-requests: write
     env:
-      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
       COMMENT_BODY: ${{ github.event.comment.body }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      IS_REVIEW_COMMENT: ${{ github.event_name == 'pull_request_review_comment' }}
+      REVIEW_FILE: ${{ github.event.comment.path }}
+      REVIEW_LINE: ${{ github.event.comment.line || github.event.comment.original_line }}
       GH_TOKEN: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       OPENCODE_MODEL: "${{ vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}"
@@ -34,6 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
       - name: Install OpenCode CLI
@@ -59,11 +67,18 @@ jobs:
           prompt = re.sub(r"^\s*/(?:opencode|oc)\b", "", body, count=1).strip()
           if not prompt:
               prompt = "Посмотри контекст issue и предложи следующие шаги."
+          review_context = ""
+          if os.environ.get("IS_REVIEW_COMMENT") == "true":
+              review_context = (
+                  f"Это комментарий к строке diff файла {os.environ.get('REVIEW_FILE', '')}, "
+                  f"строка {os.environ.get('REVIEW_LINE', '')}.\n"
+              )
           path = os.path.join(os.environ["WORK_DIR"], "prompt.md")
           with open(path, "w", encoding="utf-8") as f:
               f.write(
-                  f"Ты — OpenCode, отвечаешь на комментарий в issue #{os.environ['ISSUE_NUMBER']} "
+                  f"Ты — OpenCode, отвечаешь на комментарий в issue/PR #{os.environ['ISSUE_NUMBER']} "
                   f"репозитория {os.environ['GITHUB_REPOSITORY']}.\n"
+                  f"{review_context}"
                   "Внеси нужные изменения в рабочей копии, но не коммить, не пушь и не создавай PR — "
                   "это сделает workflow. В ответе кратко опиши, что сделано.\n\n"
                   f"Запрос:\n{prompt}\n"
@@ -127,9 +142,10 @@ jobs:
             echo "failed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Comment on issue
+      - name: Comment on issue or pull request
         if: always()
         run: |
+          set -o pipefail
           WORK_DIR="$RUNNER_TEMP/opencode"
           mkdir -p "$WORK_DIR"
           RESPONSE="$WORK_DIR/response.md"
@@ -141,7 +157,11 @@ jobs:
           elif [ -n "${OPENCODE_BRANCH:-}" ]; then
             printf '\n\nВетка с изменениями: %s/tree/%s (PR не создан — проверьте право Actions создавать pull requests)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$OPENCODE_BRANCH" >> "$RESPONSE"
           fi
-          gh issue comment "$ISSUE_NUMBER" --body-file "$RESPONSE"
+          if [ "${IS_REVIEW_COMMENT:-false}" = "true" ] && [ -n "${COMMENT_ID:-}" ]; then
+            jq -Rs '{body: .}' "$RESPONSE" | gh api --method POST "repos/$GITHUB_REPOSITORY/pulls/$ISSUE_NUMBER/comments/$COMMENT_ID/replies" --input -
+          else
+            gh issue comment "$ISSUE_NUMBER" --body-file "$RESPONSE"
+          fi
 
       - name: Fail if OpenCode or PR creation failed
         if: always() && (steps.opencode.outputs.failed == 'true' || steps.pr.outputs.failed == 'true')
