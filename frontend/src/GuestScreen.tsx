@@ -165,7 +165,7 @@ function GuestScreen() {
               {confirmation !== null && (
                 <p
                   role="status"
-                  className="rounded-md border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+                  className="rounded-md border border-[#2563EB]/30 bg-[#2563EB]/5 px-4 py-3 text-sm"
                 >
                   Вы записаны на звонок «{confirmation.meetingTypeName}» на{' '}
                   {formatMoscowTimeRange(confirmation.start, confirmation.end)} (МСК).
@@ -178,7 +178,7 @@ function GuestScreen() {
               )}
               {selectedSlot !== null && (
                 <section
-                  className="booking-panel flex flex-col gap-3 rounded-lg border bg-muted/30 p-4"
+                  className="booking-panel flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-muted/30 p-4"
                   aria-labelledby="booking-form-heading"
                 >
                   <h3 id="booking-form-heading" className="text-base font-semibold">
