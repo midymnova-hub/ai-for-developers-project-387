@@ -173,7 +173,7 @@ Workflow `.github/workflows/opencode-review.yml` независимо от ко�
 - **Запуск:** событие `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`) только для не-draft PR из этого репозитория.
 - **Критерии:** агент читает `REVIEW.md` и проверяет соответствие задаче, спецификации и ADR, корректность и регрессии, контракт API/SDK, тесты, безопасность, Conventional Commits и заполненность шаблона PR.
 - **Что делает:** смотрит diff PR (`gh pr diff`), изучает кодовую базу и публикует структурированное ревью комментарием к PR с AI-дисклеймером; код не меняет (изменения рабочей копии отклоняются).
-- **Права и лимиты:** job — `contents: read`, `pull-requests: read`, `issues: write`; тайм-аут 30 минут; `concurrency` на номер PR с `cancel-in-progress: true` — новый коммит отменяет устаревшее ревью.
+- **Права и лимиты:** job — `contents: read`, `pull-requests: write`, `issues: write`; тайм-аут 30 минут; `concurrency` на номер PR с `cancel-in-progress: true` — новый коммит отменяет устаревшее ревью.
 - **Предел запусков:** не более 2 авторевью на PR (переопределяется repo variable `OPENCODE_REVIEW_LIMIT`); проверка выполняется до установки OpenCode CLI и вызова модели, при превышении job `review` пропускается.
 - **Секреты:** нужен `OPENCODE_API_KEY`; модель задаётся `OPENCODE_MODEL` (по умолчанию `opencode/deepseek-v4.1-flash-free`).
 
