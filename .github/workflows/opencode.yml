@@ -1,0 +1,118 @@
+name: OpenCode
+
+on:
+  # jactionlint ignore=dangerous-triggers
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: opencode-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  opencode:
+    if: |
+      github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      COMMENT_BODY: ${{ github.event.comment.body }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENCODE_MODEL: "${{ vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install OpenCode CLI
+        # jactionlint ignore=unverified-download
+        run: |
+          set -o pipefail
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
+      - name: Configure git
+        run: |
+          git config --global user.name "opencode[bot]"
+          git config --global user.email "opencode[bot]@users.noreply.github.com"
+
+      - name: Build prompt
+        run: |
+          python3 - <<'PY'
+          import os, re
+          body = os.environ["COMMENT_BODY"]
+          prompt = re.sub(r"/(?:opencode|oc)\b", "", body, count=1).strip()
+          if not prompt:
+              prompt = "Посмотри контекст issue и предложи следующие шаги."
+          with open("opencode-prompt.md", "w", encoding="utf-8") as f:
+              f.write(
+                  f"Ты — OpenCode, отвечаешь на комментарий в issue #{os.environ['ISSUE_NUMBER']} "
+                  f"репозитория {os.environ['GITHUB_REPOSITORY']}.\n"
+                  "Внеси нужные изменения в рабочей копии, но не коммить, не пушь и не создавай PR — "
+                  "это сделает workflow. В ответе кратко опиши, что сделано.\n\n"
+                  f"Запрос:\n{prompt}\n"
+              )
+          PY
+
+      - name: Run OpenCode
+        id: opencode
+        run: |
+          set -o pipefail
+          if [ -z "${OPENCODE_API_KEY:-}" ]; then unset OPENCODE_API_KEY; fi
+          if ! opencode run --format json --model "$OPENCODE_MODEL" --auto "$(cat opencode-prompt.md)" > opencode.jsonl 2> opencode.err; then
+            {
+              echo "OpenCode завершился с ошибкой."
+              echo
+              echo '```'
+              tail -n 50 opencode.err
+              echo '```'
+            } > response.md
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+          else
+            jq -r 'select(.type == "text") | .part.text' opencode.jsonl > response.md
+            if [ ! -s response.md ]; then
+              echo "OpenCode не вернул текстовый ответ — смотрите лог job." > response.md
+            fi
+          fi
+          head -c 60000 response.md > response-truncated.md && mv response-truncated.md response.md
+
+      - name: Commit changes and open PR
+        if: steps.opencode.outputs.failed != 'true'
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "PR_URL=" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          BRANCH="opencode/issue-${ISSUE_NUMBER}-${GITHUB_RUN_ID}"
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -m "chore: apply opencode changes for issue #${ISSUE_NUMBER}"
+          git push origin "$BRANCH"
+          PR_URL=$(gh pr create --base main --head "$BRANCH" --title "opencode: issue #${ISSUE_NUMBER}" --body "Изменения от OpenCode по комментарию в #${ISSUE_NUMBER}.")
+          echo "PR_URL=$PR_URL" >> "$GITHUB_ENV"
+
+      - name: Comment on issue
+        if: always()
+        run: |
+          if [ -n "${PR_URL:-}" ]; then
+            printf '\n\nИзменения: %s\n' "$PR_URL" >> response.md
+          fi
+          if [ ! -s response.md ]; then
+            echo "Workflow завершился без ответа OpenCode — смотрите лог job." > response.md
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body-file response.md
+
+      - name: Fail if OpenCode failed
+        if: steps.opencode.outputs.failed == 'true'
+        run: exit 1
