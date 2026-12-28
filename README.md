@@ -178,6 +178,17 @@ Workflow `.github/workflows/opencode-review.yml` независимо от ко�
 - **Предел запусков:** не более 2 авторевью на PR (переопределяется repo variable `OPENCODE_REVIEW_LIMIT`); проверка выполняется до установки OpenCode CLI и вызова модели, при превышении job `review` пропускается.
 - **Секреты:** нужен `OPENCODE_API_KEY`; модель задаётся `OPENCODE_MODEL` (по умолчанию `opencode/deepseek-v4.1-flash-free`).
 
+### Утренняя проверка (Morning Check)
+
+Workflow `.github/workflows/morning-check.yml` ежедневно проверяет проект и передаёт отчёт агенту OpenCode.
+
+- **Запуск:** по расписанию `0 6 * * *` (09:00 МСК) и вручную — **Actions → Morning Check → Run workflow** из ветки `main` (`workflow_dispatch`).
+- **Проверка:** ставит зависимости `frontend` и `contract`, Playwright Chromium, проверяет `GET $APP_URL/health` (repo variable `APP_URL`) и запускает `mise run check` (формат, линтеры, `jactionlint`, backend/contract/frontend-тесты, E2E).
+- **Отчёт:** собирает `setup.log`, `check.log`, `app-health.log`, `metadata.json`, `playwright-report/`, `test-results/` в `reports/morning-check/` и публикует Job Summary. Каталог сохраняется артефактом `morning-check-<run_id>-<run_attempt>` (хранение 14 дней).
+- **Агент:** job `report` скачивает отчёт, запускает OpenCode с инструкцией разобрать находки, сохранить вывод в `reports/morning-agent/output.md`, найти существующие issues (`gh issue list --state all`) и создать issue только по новой находке. Вывод публикуется в Job Summary и сохраняется артефактом `morning-agent-<run_id>-<run_attempt>` (14 дней).
+- **Права и лимиты:** job `check` — `contents: read`; job `report` — `contents: read`, `issues: write`; `GH_TOKEN` — `OPENCODE_PAT || GITHUB_TOKEN`; тайм-ауты 15 и 20 минут; `concurrency` `morning-check-${{ github.ref }}` с `cancel-in-progress: false`. Нужны секрет `OPENCODE_API_KEY` и repo variable `APP_URL`.
+- **Первый успешный прогон:** [run 52301766595](https://github.com/midymnova-hub/ai-for-developers-project-387/actions/runs/52301766595). Результаты хранятся в разделе **Artifacts** на странице запуска (**Actions → Morning Check → нужный run**): отчёт — артефакт `morning-check-52301766595-1` (`metadata.json`, `check.log`, `setup.log`, `app-health.log`, `playwright-report/`, `test-results/`), вывод агента — артефакт `morning-agent-52301766595-1` (`output.md`).
+
 ## Ограничение хранения данных
 
 Типы встреч и записи хранятся только в памяти процесса (in-memory), без базы данных:
