@@ -20,6 +20,7 @@ jobs:
       contents: read
     env:
       REPORT_DIR: reports/morning-check
+      APP_URL: ${{ vars.APP_URL }}
     steps:
       - name: Init report
         run: |
@@ -27,6 +28,20 @@ jobs:
           mkdir -p "$REPORT_DIR"
           echo "STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Probe application
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          {
+            if [ -z "${APP_URL:-}" ]; then
+              echo "APP_URL is not configured"
+            else
+              url="${APP_URL%/}/health"
+              echo "GET $url"
+              curl -sS --max-time 15 -w "\nHTTP %{http_code} in %{time_total}s\n" "$url" || echo "curl failed"
+            fi
+          } 2>&1 | tee "$REPORT_DIR/app-health.log"
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,14 +106,15 @@ jobs:
             --arg ref "$GITHUB_REF_NAME" \
             --arg sha "$GITHUB_SHA" \
             --arg run_url "$RUN_URL" \
+            --arg app_url "${APP_URL:-}" \
             --arg started_at "$STARTED_AT" \
             --arg finished_at "$FINISHED_AT" \
             --argjson duration_seconds "$DURATION" \
             --arg status "$STATUS" \
             '{repository: $repository, workflow: $workflow, event: $event, ref: $ref,
-              sha: $sha, run_url: $run_url, started_at: $started_at,
-              finished_at: $finished_at, duration_seconds: $duration_seconds,
-              status: $status}' > "$REPORT_DIR/metadata.json"
+              sha: $sha, run_url: $run_url, app_url: $app_url,
+              started_at: $started_at, finished_at: $finished_at,
+              duration_seconds: $duration_seconds, status: $status}' > "$REPORT_DIR/metadata.json"
 
           FAILED_TESTS=""
           if [ -f "$REPORT_DIR/test-results/junit.xml" ]; then
@@ -147,3 +163,160 @@ jobs:
           path: reports/morning-check/
           retention-days: 14
           if-no-files-found: warn
+
+  report:
+    name: Agent report
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.OPENCODE_PAT || secrets.GITHUB_TOKEN }}
+      APP_URL: ${{ vars.APP_URL }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      OPENCODE_MODEL: "${{ vars.OPENCODE_MODEL || 'opencode/deepseek-v4.1-flash-free' }}"
+      REPORT_DIR: reports/morning-check
+      AGENT_DIR: reports/morning-agent
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download report artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: morning-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/morning-check
+
+      - name: Install OpenCode CLI
+        # jactionlint ignore=unverified-download
+        run: |
+          set -o pipefail
+          curl -fsSL https://opencode.ai/install | bash
+          echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+
+      - name: Build prompt
+        run: |
+          WORK_DIR="$RUNNER_TEMP/opencode"
+          mkdir -p "$WORK_DIR"
+          export WORK_DIR
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          report_dir = Path(os.environ["REPORT_DIR"])
+          def read_report(name, limit=None):
+              path = report_dir / name
+              if not path.is_file():
+                  return "(нет файла)"
+              text = path.read_text(encoding="utf-8", errors="replace")
+              if limit and len(text) > limit:
+                  return text[-limit:]
+              return text
+
+          metadata = read_report("metadata.json", 4000)
+          app_health = read_report("app-health.log", 2000)
+          check_log_tail = read_report("check.log", 12000)
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          artifact = f"morning-check-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+          prompt = f"""Ты — OpenCode. Ты обрабатываешь отчёт утренней проверки репозитория {os.environ['GITHUB_REPOSITORY']}.
+          Запуск: {run_url}
+          APP_URL: {os.environ.get('APP_URL') or '(не задан)'}
+
+          Отчёт сохранён в каталоге {report_dir}:
+          - metadata.json — метаданные запуска;
+          - app-health.log — проверка APP_URL/health;
+          - setup.log, check.log — логи установки и mise run check;
+          - test-results/junit.xml и playwright-report/ — отчёты Playwright.
+
+          Краткая выжимка отчёта:
+          === metadata.json ===
+          {metadata}
+          === app-health.log ===
+          {app_health}
+          === конец check.log ===
+          {check_log_tail}
+
+          Что нужно сделать:
+          1. Разбери отчёт: падения проверок и тестов, ошибки сборки, недоступность приложения, реальные дефекты. Опирайся только на факты из отчёта; при необходимости проверь APP_URL командой curl.
+          2. Сохрани итоговый разбор в файл {os.environ['AGENT_DIR']}/output.md (Markdown): общий статус, находки с приоритетом и доказательствами, найденные существующие issues, созданные issues.
+          3. Перед созданием задачи найди существующие issues GitHub в этом репозитории (открытые и закрытые), например:
+             gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 100 --search "<ключевые слова по находке>"
+             Сравни находку с существующими issues по смыслу, а не только по заголовку.
+          4. Только если находка новая и не покрыта существующими issues, создай задачу:
+             gh issue create --repo "$GITHUB_REPOSITORY" --title "<тип>: <краткое описание>" --body-file <файл>
+             В теле укажи симптом, ожидаемое и фактическое поведение, ссылку на запуск {run_url}, ссылку на артефакт {artifact}, доказательства из отчёта и строку "> *This finding was generated by AI.*".
+             Не создавай дубликаты.
+          5. Если новых находок нет, не создавай issues — явно напиши это в выводе. Если находок несколько, заведи отдельные issues только на новые.
+          Не меняй другие файлы репозитория, не делай коммиты, ветки и push. Итоговый ответ верни на русском.
+          """
+          Path(os.environ["WORK_DIR"], "prompt.md").write_text(prompt, encoding="utf-8")
+          PY
+
+      - name: Run OpenCode
+        id: opencode
+        run: |
+          set -o pipefail
+          WORK_DIR="$RUNNER_TEMP/opencode"
+          mkdir -p "$WORK_DIR" "$AGENT_DIR"
+          if [ -z "${OPENCODE_API_KEY:-}" ]; then unset OPENCODE_API_KEY; fi
+          status=0
+          opencode run --format json --model "$OPENCODE_MODEL" --auto "$(cat "$WORK_DIR/prompt.md")" > "$WORK_DIR/opencode.jsonl" 2> "$WORK_DIR/opencode.err" || status=$?
+          if [ "$status" -ne 0 ]; then
+            ERROR_TEXT=""
+            if [ -s "$WORK_DIR/opencode.jsonl" ]; then
+              ERROR_TEXT=$(jq -r 'select(.type == "error") | (.error.message // .error.data.message // (.error | tostring))' "$WORK_DIR/opencode.jsonl" 2>/dev/null | tail -n 10 || true)
+            fi
+            if [ -z "$ERROR_TEXT" ] && [ -s "$WORK_DIR/opencode.err" ]; then
+              ERROR_TEXT=$(tail -n 50 "$WORK_DIR/opencode.err")
+            fi
+            if [ -z "$ERROR_TEXT" ]; then
+              ERROR_TEXT="Подробности в логе job."
+            fi
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            if [ ! -s "$AGENT_DIR/output.md" ]; then
+              printf 'Обработка отчёта агентом завершилась с ошибкой.\n\n```\n%s\n```\n' "$ERROR_TEXT" > "$AGENT_DIR/output.md"
+            fi
+          else
+            jq -r 'select(.type == "text") | .part.text' "$WORK_DIR/opencode.jsonl" > "$WORK_DIR/response.md"
+            if [ ! -s "$AGENT_DIR/output.md" ]; then
+              if [ -s "$WORK_DIR/response.md" ]; then
+                cp "$WORK_DIR/response.md" "$AGENT_DIR/output.md"
+              else
+                echo "OpenCode не вернул текст ответа — смотрите лог job." > "$AGENT_DIR/output.md"
+              fi
+            fi
+          fi
+          echo "== Opencode agent output =="
+          head -c 60000 "$AGENT_DIR/output.md" || true
+
+      - name: Publish agent summary
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -f "$AGENT_DIR/output.md" ]; then
+            {
+              echo
+              echo "## Agent Report"
+              echo
+              head -c 60000 "$AGENT_DIR/output.md"
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload agent report
+        if: always()
+        uses: actions/upload-artifact@aa165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: morning-agent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/morning-agent/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Fail if agent failed
+        if: steps.opencode.outputs.failed == 'true'
+        run: exit 1
